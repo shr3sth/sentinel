@@ -1,4 +1,5 @@
 database = "sentinel.sqlite3"
+# Set to the year represented by RFC 3164 log timestamps.
 reference_year = 2026
 auth_log_path = "/var/log/secure"
 monitoring_source = "file"

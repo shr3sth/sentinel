@@ -1,5 +1,7 @@
 import json
 import csv
+import stat
+import pytest
 from sentinel.storage import Store
 from sentinel.reporting import export_report
 from sentinel.models import AuthEvent
@@ -38,3 +40,21 @@ def test_csv_escapes_spreadsheet_formulas_in_raw_lines(tmp_path):
     with destination.open(newline="") as handle:
         rows = list(csv.DictReader(handle))
     assert rows[0]["raw_line"].startswith("'=HYPERLINK")
+
+
+def test_report_export_refuses_symlink_destinations(tmp_path):
+    target = tmp_path / "keep.txt"
+    target.write_text("leave unchanged")
+    destination = tmp_path / "report.json"
+    destination.symlink_to(target)
+    with Store(tmp_path / "state.db") as store:
+        with pytest.raises(OSError):
+            export_report(store, [], destination, "json")
+    assert target.read_text() == "leave unchanged"
+
+
+def test_new_report_file_has_private_permissions(tmp_path):
+    destination = tmp_path / "private.json"
+    with Store(tmp_path / "state.db") as store:
+        export_report(store, [], destination)
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o600

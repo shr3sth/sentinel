@@ -13,7 +13,7 @@ import streamlit as st
 from sentinel.config import load_config
 from sentinel.reporting import export_report
 from sentinel.storage import Store
-from sentinel.visuals import ASCII_BANNERS, PALETTE, dashboard_css, icon, state_banner
+from sentinel.visuals import ASCII_BANNERS, PALETTE, dashboard_css, escape_html, icon, state_banner
 
 LOGO_PATH = Path(__file__).parent / "assets" / "sentinel-logo.svg"
 MARK_PATH = Path(__file__).parent / "assets" / "sentinel-mark.svg"
@@ -155,11 +155,11 @@ with Store(config.database) as store:
             choices = {f'#{r["id"]} · {r["severity"].upper()} · {r["title"]}': r for r in alerts}
             selected_label = st.selectbox("Alert details", list(choices))
             alert = choices[selected_label]
-            st.markdown(f'<div class="severity-heading">{icon(alert["severity"] if alert["severity"] in {"critical", "high", "medium", "low"} else "low", pill_color(alert["severity"]))}<span>{alert["severity"].upper()} · {alert["title"]}</span></div>', unsafe_allow_html=True)
-            st.write(alert["summary"])
+            st.markdown(f'<div class="severity-heading">{icon(alert["severity"] if alert["severity"] in {"critical", "high", "medium", "low"} else "low", pill_color(alert["severity"]))}<span>{escape_html(alert["severity"]).upper()} · {escape_html(alert["title"])}</span></div>', unsafe_allow_html=True)
+            st.text(alert["summary"])
             status_icon = "resolved" if alert["status"] == "resolved" else "investigation" if alert["status"] == "investigating" else "radar"
             status_color = PALETTE["healthy"] if alert["status"] == "resolved" else PALETTE["medium"] if alert["status"] == "investigating" else PALETTE["muted"]
-            st.markdown(f'<div class="technical">{icon(status_icon, status_color, 15)} &nbsp;Status: {alert["status"].replace("_", " ").upper()} &nbsp; · &nbsp; Rule: {alert["rule_id"]} &nbsp; · &nbsp; Window: {alert["window_start_utc"]} — {alert["window_end_utc"]}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="technical">{icon(status_icon, status_color, 15)} &nbsp;Status: {escape_html(alert["status"].replace("_", " ")).upper()} &nbsp; · &nbsp; Rule: {escape_html(alert["rule_id"])} &nbsp; · &nbsp; Window: {escape_html(alert["window_start_utc"])} — {escape_html(alert["window_end_utc"])}</div>', unsafe_allow_html=True)
             descriptions = {
                 "repeated_failures": "Failure threshold for the same username and source IP within the configured burst window.",
                 "brute_force_burst": "Failure threshold from one source IP within the configured burst window, across usernames.",
@@ -230,9 +230,9 @@ with Store(config.database) as store:
             choice_map = {f'#{r["id"]} · {r["severity"].upper()} · {r["title"]} · {r["status"]}': r for r in all_alerts}
             alert = choice_map[st.selectbox("Select alert", list(choice_map))]
             st.markdown(state_banner("investigation", f'Investigation context · {alert["severity"].upper()} severity · {alert["rule_id"]} · status {alert["status"].replace("_", " ")}.', color_override=pill_color(alert["severity"]), heading_override=f'{alert["severity"].upper()} PRIORITY · INVESTIGATION REQUIRED'), unsafe_allow_html=True)
-            st.subheader(alert["title"])
-            st.write(alert["summary"])
-            st.caption(f'Rule `{alert["rule_id"]}` · {alert["window_start_utc"]} — {alert["window_end_utc"]}')
+            st.text(alert["title"])
+            st.text(alert["summary"])
+            st.text(f'Rule {alert["rule_id"]} · {alert["window_start_utc"]} — {alert["window_end_utc"]}')
             evidence = store.evidence(alert["id"])
             if evidence:
                 ev = frame(evidence)
@@ -241,7 +241,7 @@ with Store(config.database) as store:
                 st.dataframe(ev[["timestamp_utc", "event_type", "evidence_role", "username", "source_ip", "source_port", "message"]], hide_index=True, width="stretch")
                 st.markdown('<div class="evidence-label">Evidence sequence</div>', unsafe_allow_html=True)
                 for _, item in ev.iterrows():
-                    st.markdown(f'`{item["timestamp_utc"]}` · **{item["event_type"]}** · {item["username"] or "Unknown identity"} · {item["source_ip"] or "No source IP"} · {item["evidence_role"]}')
+                    st.text(f'{item["timestamp_utc"]} · {item["event_type"]} · {item["username"] or "Unknown identity"} · {item["source_ip"] or "No source IP"} · {item["evidence_role"]}')
             else:
                 st.info("This alert has no linked authentication records, so no event correlation can be shown.")
 

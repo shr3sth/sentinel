@@ -1,4 +1,4 @@
-from sentinel.visuals import ASCII_BANNERS, PALETTE, icon, state_banner
+from sentinel.visuals import ASCII_BANNERS, PALETTE, escape_html, icon, state_banner
 
 
 def test_state_banners_are_distinct_readable_and_match_severity_palette():
@@ -17,3 +17,7 @@ def test_inline_icons_are_local_svg_and_banner_text_is_escaped():
     markup = state_banner("informational", "<script>unsafe</script>")
     assert "&lt;script&gt;unsafe&lt;/script&gt;" in markup
     assert "<script>" not in markup
+
+
+def test_database_controlled_dashboard_text_is_escaped_before_html_interpolation():
+    assert escape_html('<img src=x onerror="alert(1)">') == '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;'

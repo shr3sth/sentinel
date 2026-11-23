@@ -2,14 +2,13 @@
 import hashlib
 import logging
 import threading
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from dataclasses import replace
 from .config import Config
 from .detectors.rules import detect
-from .incremental import poll_file
-from .journal import iter_journal_records
+from .incremental import file_source_id, poll_file_source
+from .journal import JournalCursorExpired, iter_journal_records
 from .storage import Store
 
 log = logging.getLogger("sentinel.monitor")
@@ -26,9 +25,9 @@ def _detect_and_persist(store: Store, config: Config) -> int:
     return sum(store.add_alert(alert) is not None for alert in found)
 
 
-def _persist_journal_event(store: Store, event, cursor: str | None) -> tuple[bool, int]:
+def _persist_journal_event(store: Store, event, cursor: str | None) -> bool:
     identity = f"journal:{cursor}" if cursor else hashlib.sha256(
-        f"{event.timestamp.isoformat()}|{event.raw_line}|{event.host}".encode()).hexdigest()
+        f"{event.metadata.get('_BOOT_ID')}|{event.metadata.get('__MONOTONIC_TIMESTAMP')}|{event.timestamp.isoformat()}|{event.raw_line}|{event.host}".encode()).hexdigest()
     event = replace(event, identity_key=identity)
     inserted = store.add_event(event, identity=identity, commit=False)
     source_id = "journal:system"
@@ -36,7 +35,7 @@ def _persist_journal_event(store: Store, event, cursor: str | None) -> tuple[boo
                           last_success=datetime.now(timezone.utc).isoformat(),
                           last_event=event.timestamp.isoformat(), error=None, commit=False)
     store.conn.commit()
-    return inserted is not None, 0
+    return inserted is not None
 
 
 def monitor(config: Config, *, source: str | None = None, path: str | Path | None = None,
@@ -61,7 +60,9 @@ def monitor(config: Config, *, source: str | None = None, path: str | Path | Non
         while not stop.is_set():
             try:
                 with Store(config.database) as store:
-                    batch = poll_file(log_path, store, reference_year=config.reference_year)
+                    batch = poll_file_source(log_path, store, reference_year=config.reference_year)
+                    current_stat = log_path.stat()
+                    store.set_monitoring_state(file_source_id(log_path, current_stat.st_dev, current_stat.st_ino), "running")
                     # Re-evaluate on every pass so a restart recovers detection
                     # work if shutdown occurred after event commit but before alert commit.
                     count = _detect_and_persist(store, config)
@@ -89,18 +90,30 @@ def monitor(config: Config, *, source: str | None = None, path: str | Path | Non
         output("Source configured · systemd journal (journalctl JSON)")
         while not stop.is_set():
             try:
+                # Recover detections if shutdown occurred after an event/cursor
+                # commit but before the corresponding alert transaction.
+                with Store(config.database) as store:
+                    recovered = _detect_and_persist(store, config)
+                if recovered:
+                    output(f"Recovered detections · {recovered} alert(s) persisted")
                 stream = factory(cursor=cursor, stop_event=stop) if journal_factory is None else factory(cursor=cursor)
                 for event, next_cursor in stream:
                     if stop.is_set():
                         break
                     with Store(config.database) as store:
-                        inserted, _ = _persist_journal_event(store, event, next_cursor)
+                        inserted = _persist_journal_event(store, event, next_cursor)
                         count = _detect_and_persist(store, config) if inserted else 0
                     cursor = next_cursor or cursor
                     if inserted:
                         output(f"New authentication event · {event.event_type} · {event.timestamp.isoformat()}")
                     if count:
                         output(f"Suspicious activity detected · {count} alert(s) persisted")
+            except JournalCursorExpired as exc:
+                message = f"Saved journal cursor is unavailable ({exc}); resuming from the current journal tail. Earlier events may have expired."
+                output(message)
+                cursor = None
+                with Store(config.database) as store:
+                    store.clear_journal_cursor("journal:system", message)
             except (OSError, RuntimeError) as exc:
                 output(f"Source temporarily unavailable · {exc}")
                 with Store(config.database) as store:

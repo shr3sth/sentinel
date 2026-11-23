@@ -126,7 +126,7 @@ def test_identical_lines_are_distinct_but_exact_reingestion_is_idempotent(tmp_pa
 
 
 def test_incremental_append_restart_incomplete_line_rotation_and_truncation(tmp_path):
-    from sentinel.incremental import poll_file
+    from sentinel.incremental import poll_file, poll_file_source
     cfg = _cfg(tmp_path)
     source = tmp_path / "secure.log"
     source.write_text(_line(1).rstrip("\n"))
@@ -142,12 +142,17 @@ def test_incremental_append_restart_incomplete_line_rotation_and_truncation(tmp_
     source.write_text(_line(3))  # copytruncate, same path and commonly same inode
     with Store(cfg.database) as store:
         assert poll_file(source, store, reference_year=2026).inserted == 1
+    with source.open("a") as handle:
+        handle.write(_line(5))  # this old-inode record arrives after the last poll
+    rotated = Path(str(source) + ".1")
+    source.replace(rotated)
     replacement = tmp_path / "replacement"
     replacement.write_text(_line(4))
-    replacement.replace(source)  # rename rotation / replacement inode
+    replacement.replace(source)  # new active path after rename rotation
     with Store(cfg.database) as store:
-        assert poll_file(source, store, reference_year=2026).inserted == 1
-        assert len(store.query_events()) == 4
+        batch = poll_file_source(source, store, reference_year=2026)
+        assert batch.inserted == 2
+        assert len(store.query_events()) == 5
 
 
 def test_appended_line_after_incomplete_tail_is_processed_once(tmp_path):

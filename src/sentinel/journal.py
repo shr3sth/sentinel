@@ -6,6 +6,10 @@ from .models import AuthEvent
 from .parser import ACCEPTED, FAILED, INVALID
 
 
+class JournalCursorExpired(RuntimeError):
+    """The journal no longer recognizes the persisted resume cursor."""
+
+
 def parse_journal_record(value: str | dict[str, Any]) -> AuthEvent | None:
     """Normalize one journalctl JSON object; return None for invalid/unrelated rows."""
     try:
@@ -33,7 +37,7 @@ def parse_journal_record(value: str | dict[str, Any]) -> AuthEvent | None:
         failed = bool(FAILED.search(message) or INVALID.search(message))
         host = entry.get("_HOSTNAME")
         cursor = entry.get("__CURSOR")
-        metadata = {k: entry[k] for k in ("__CURSOR", "_BOOT_ID", "_UID", "_GID", "_SYSTEMD_UNIT", "SYSLOG_IDENTIFIER", "PRIORITY") if k in entry}
+        metadata = {k: entry[k] for k in ("__CURSOR", "__MONOTONIC_TIMESTAMP", "_BOOT_ID", "_UID", "_GID", "_SYSTEMD_UNIT", "SYSLOG_IDENTIFIER", "PRIORITY") if k in entry}
         identity = f"journal:{cursor}" if cursor else None
         return AuthEvent(stamp, "failure" if failed else "success", message,
                          match.groupdict().get("user"), match.groupdict().get("ip"),
@@ -106,6 +110,9 @@ def iter_journal_records(*, cursor: str | None = None, popen=None, stop_event=No
         code = process.wait()
         if code:
             error = process.stderr.read() if process.stderr else ""
+            lowered = error.lower()
+            if cursor and "cursor" in lowered and any(term in lowered for term in ("invalid", "not found", "failed to seek", "expired")):
+                raise JournalCursorExpired(error.strip() or "saved journal cursor is unavailable")
             raise RuntimeError(f"journalctl exited with status {code}: {error.strip()}")
     finally:
         if process.poll() is None:

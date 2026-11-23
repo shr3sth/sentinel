@@ -9,6 +9,7 @@ htmlcov/
 
 # Virtual environments and build artifacts
 .venv/
+.sentinel-demo/
 venv/
 env/
 build/
@@ -17,8 +18,16 @@ dist/
 
 # Local databases and runtime logs
 *.sqlite3
+*.sqlite
+*.sqlite3-*
 *.db
+*.db-*
 *.log
+*.log.*
+auth.log
+auth.log.*
+secure
+secure.*
 !tests/fixtures/auth.log
 
 # Local credentials and configuration; keep the documented example tracked
@@ -27,12 +36,16 @@ dist/
 !.env.example
 config.toml
 config.local.toml
+config.*.toml
 *.local.toml
 !config.example.toml
+*.secrets.*
 .streamlit/secrets.toml
 
 # Generated reports and scratch files
 sentinel-report.*
 report.*
+*.report.csv
+*.report.json
 *.tmp
 *.bak

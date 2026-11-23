@@ -2,15 +2,17 @@
 from pathlib import Path
 from .config import Config
 from .detectors.rules import detect
-from .incremental import poll_file
+from .incremental import poll_file_source
 from .storage import Store
 
 
 def ingest_file(path: str | Path, config: Config) -> dict[str, int]:
     config.validate()
     source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"authentication log is not a regular file: {source}")
     with Store(config.database) as store:
-        batch = poll_file(source, store, reference_year=config.reference_year)
+        batch = poll_file_source(source, store, reference_year=config.reference_year)
         # Detection always evaluates the durable event history, so separate
         # ingestion runs contribute to the same timestamp windows.
         events = store.all_events()

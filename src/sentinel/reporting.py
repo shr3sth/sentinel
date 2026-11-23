@@ -1,6 +1,8 @@
 """Export selected alerts and supporting evidence as JSON or CSV."""
 import csv
 import json
+import os
+import stat
 from pathlib import Path
 from .storage import Store
 
@@ -12,6 +14,19 @@ def _csv_safe(value):
     return value
 
 
+def _open_report(destination: Path):
+    """Open a private regular report file without following symlinks."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    descriptor = os.open(destination, flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError("report destination must be a regular file")
+        return os.fdopen(descriptor, "w", encoding="utf-8", newline="")
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
 def export_report(store: Store, alert_ids: list[int], destination: str | Path, fmt: str = "json") -> None:
     records = []
     for aid in alert_ids:
@@ -20,9 +35,10 @@ def export_report(store: Store, alert_ids: list[int], destination: str | Path, f
             records.append({"alert": dict(alert), "evidence": [dict(row) for row in store.evidence(aid)]})
     dest = Path(destination)
     if fmt == "json":
-        dest.write_text(json.dumps(records, indent=2, ensure_ascii=False), encoding="utf-8")
+        with _open_report(dest) as handle:
+            handle.write(json.dumps(records, indent=2, ensure_ascii=False))
     elif fmt == "csv":
-        with dest.open("w", newline="", encoding="utf-8") as handle:
+        with _open_report(dest) as handle:
             writer = csv.DictWriter(handle, fieldnames=["alert_id","rule_id","severity","status","summary","event_id","timestamp_utc","event_type","username","source_ip","raw_line"])
             writer.writeheader()
             for rec in records:

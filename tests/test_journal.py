@@ -1,9 +1,10 @@
 import io
 import json
-import subprocess
+import os
+import threading
 from datetime import datetime, timezone
 import pytest
-from sentinel.journal import journalctl_command, parse_journal_record, iter_journal_records
+from sentinel.journal import JournalCursorExpired, journalctl_command, parse_journal_record, iter_journal_records
 
 
 def record(**overrides):
@@ -52,3 +53,30 @@ def test_missing_journalctl_is_reported():
         raise FileNotFoundError("journalctl")
     with pytest.raises(FileNotFoundError):
         list(iter_journal_records(popen=missing))
+
+
+def test_expired_cursor_error_is_typed_for_recovery():
+    class Process:
+        stdout = io.StringIO("")
+        stderr = io.StringIO("Failed to seek to cursor: Invalid argument")
+        def wait(self, timeout=None): return 1
+        def poll(self): return 1
+    with pytest.raises(JournalCursorExpired):
+        list(iter_journal_records(cursor="expired", popen=lambda *a, **k: Process()))
+
+
+def test_journal_stream_terminates_subprocess_when_stop_is_requested():
+    read_fd, write_fd = os.pipe()
+    os.close(write_fd)
+    stop = threading.Event()
+    stop.set()
+    class Process:
+        stdout = os.fdopen(read_fd, "rb")
+        stderr = io.StringIO("")
+        code = None
+        def poll(self): return self.code
+        def terminate(self): self.code = 0
+        def wait(self, timeout=None): return self.code
+    process = Process()
+    assert list(iter_journal_records(popen=lambda *a, **k: process, stop_event=stop)) == []
+    assert process.poll() == 0

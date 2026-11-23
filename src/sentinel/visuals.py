@@ -121,6 +121,11 @@ def icon(name: str, color: str | None = None, size: int = 18) -> str:
             f'stroke-linejoin="round" aria-hidden="true">{path}</svg>')
 
 
+def escape_html(value: object) -> str:
+    """Escape untrusted text before interpolating it into dashboard markup."""
+    return escape(str(value))
+
+
 def state_banner(kind: str, description: str | None = None, *, compact: bool = False,
                  color_override: str | None = None, heading_override: str | None = None) -> str:
     """Build a responsive, accessible banner using only static art and escaped text."""

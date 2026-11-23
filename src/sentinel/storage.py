@@ -1,7 +1,9 @@
 """SQLite persistence for events, alerts, and evidence links."""
 import hashlib
 import json
+import os
 import sqlite3
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from .models import Alert, AuthEvent
@@ -40,23 +42,37 @@ def _iso(dt: datetime) -> str:
 class Store:
     def __init__(self, database: str | Path):
         self.database = str(database)
-        self.conn = sqlite3.connect(self.database)
+        if self.database != ":memory:":
+            database_path = Path(self.database).expanduser()
+            try:
+                descriptor = os.open(database_path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+            except FileExistsError:
+                pass
+            else:
+                os.close(descriptor)
+                if not stat.S_ISREG(database_path.lstat().st_mode):
+                    raise ValueError("SQLite database path must be a regular file")
+        self.conn = sqlite3.connect(self.database, timeout=10)
         self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA busy_timeout=10000")
         self.conn.executescript(SCHEMA)
-        columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(events)")}
-        if "metadata_json" not in columns:
-            self.conn.execute("ALTER TABLE events ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}' ")
+        self._ensure_column("events", "metadata_json", "TEXT NOT NULL DEFAULT '{}' ")
+        self._ensure_column("source_checkpoints", "marker", "BLOB NOT NULL DEFAULT X''")
+        self._ensure_column("source_checkpoints", "monitoring_state", "TEXT NOT NULL DEFAULT 'stopped'")
+        self._ensure_column("source_checkpoints", "generation", "TEXT")
+
+    def _ensure_column(self, table: str, name: str, declaration: str) -> None:
+        columns = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
+        if name in columns:
+            return
+        try:
+            self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
             self.conn.commit()
-        checkpoint_columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(source_checkpoints)")}
-        if "marker" not in checkpoint_columns:
-            self.conn.execute("ALTER TABLE source_checkpoints ADD COLUMN marker BLOB NOT NULL DEFAULT X''")
-            self.conn.commit()
-        if "monitoring_state" not in checkpoint_columns:
-            self.conn.execute("ALTER TABLE source_checkpoints ADD COLUMN monitoring_state TEXT NOT NULL DEFAULT 'stopped'")
-            self.conn.commit()
-        if "generation" not in checkpoint_columns:
-            self.conn.execute("ALTER TABLE source_checkpoints ADD COLUMN generation TEXT")
-            self.conn.commit()
+        except sqlite3.OperationalError:
+            # Concurrent first opens may both observe a missing migration column.
+            columns = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
+            if name not in columns:
+                raise
 
     def close(self) -> None:
         self.conn.close()
@@ -134,6 +150,10 @@ class Store:
     def checkpoint(self, source_id: str) -> sqlite3.Row | None:
         return self.conn.execute("SELECT * FROM source_checkpoints WHERE source_id=?", (source_id,)).fetchone()
 
+    def file_checkpoints(self, source_prefix: str) -> list[sqlite3.Row]:
+        return list(self.conn.execute("SELECT * FROM source_checkpoints WHERE source_id=? OR substr(source_id,1,?)=? ORDER BY updated_at_utc DESC",
+                                      (source_prefix[:-1], len(source_prefix), source_prefix)))
+
     def legacy_event_counts(self, source_names: tuple[str, ...]) -> dict[tuple[str, str], int]:
         """Count pre-checkpoint event identities for safe first-run adoption."""
         placeholders = ",".join("?" for _ in source_names)
@@ -158,6 +178,11 @@ class Store:
             self.save_checkpoint(source_id, error=error)
         else:
             self.conn.commit()
+
+    def clear_journal_cursor(self, source_id: str, error: str) -> None:
+        self.conn.execute("UPDATE source_checkpoints SET cursor=NULL,error=?,updated_at_utc=? WHERE source_id=?",
+                          (error, _iso(datetime.now(timezone.utc)), source_id))
+        self.conn.commit()
 
     def save_checkpoint(self, source_id: str, *, device=None, inode=None, offset_bytes=0, pending=b"", marker=b"", generation=None, cursor=None,
                         last_success=None, last_event=None, error=None, monitoring_state=None, commit=True) -> None:
