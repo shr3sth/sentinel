@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="SENTINEL radar mark">
+  <g fill="none" stroke="#35D6F2" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M56 8 100 33v46l-44 25L12 79V33z" opacity=".38"/>
+    <circle cx="56" cy="56" r="34" opacity=".48"/>
+    <circle cx="56" cy="56" r="20" opacity=".72"/>
+    <path d="M56 56 80 32M22 56h20m14-34v14m0 40v14"/>
+    <path d="M56 56h14l8-10 8 20 8-10h8" stroke-width="4"/>
+  </g>
+  <circle cx="56" cy="56" r="4.5" fill="#35D6F2"/>
+</svg>

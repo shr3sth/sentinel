@@ -1,0 +1,38 @@
+# Python bytecode, test and tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and build artifacts
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# Local databases and runtime logs
+*.sqlite3
+*.db
+*.log
+!tests/fixtures/auth.log
+
+# Local credentials and configuration; keep the documented example tracked
+.env
+.env.*
+!.env.example
+config.toml
+config.local.toml
+*.local.toml
+!config.example.toml
+.streamlit/secrets.toml
+
+# Generated reports and scratch files
+sentinel-report.*
+report.*
+*.tmp
+*.bak

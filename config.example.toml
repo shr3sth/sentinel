@@ -1,0 +1,15 @@
+database = "sentinel.sqlite3"
+reference_year = 2026
+auth_log_path = "/var/log/secure"
+monitoring_source = "file"
+monitor_poll_seconds = 2
+
+[detection]
+failed_login_threshold = 5
+brute_force_threshold = 10
+brute_force_window_seconds = 300
+success_after_failures_threshold = 5
+success_after_failures_window_seconds = 900
+multiple_user_threshold = 5
+multiple_ip_threshold = 3
+target_window_seconds = 600
