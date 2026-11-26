@@ -56,7 +56,15 @@ Then review **Overview**, **Security Alerts**, **Authentication Events**, **Inve
 
 ### Screenshots
 
-Actual dashboard screenshots are not included yet. Capture instructions use the synthetic demo and are documented in [Screenshot capture guide](docs/screenshot-capture.md). No UI mockups are presented as application screenshots.
+The dashboard and CLI views below use the isolated synthetic demo data.
+
+| Environment Overview | Security Alert Investigation |
+| --- | --- |
+| ![SENTINEL dashboard environment overview](docs/screenshots/overview.png) | ![SENTINEL security alert investigation with linked evidence](docs/screenshots/alert-investigation.png) |
+
+| Authentication Event Explorer | Synthetic Demo Execution |
+| --- | --- |
+| ![SENTINEL authentication event explorer](docs/screenshots/authentication-events.png) | ![SENTINEL synthetic demo command output](docs/screenshots/demo-terminal.png) |
 
 ## Detection summary
 
