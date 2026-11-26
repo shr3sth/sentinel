@@ -185,3 +185,7 @@ The dashboard has no authentication; keep it bound to localhost unless it is pro
 ## Future development
 
 Possible next steps include broader PAM parsing, retention controls, authenticated remote dashboard access, and packaging a systemd service. These are ideas, not implemented capabilities.
+
+## License
+
+SENTINEL is distributed under the [MIT License](LICENSE).
