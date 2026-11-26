@@ -32,6 +32,14 @@ def test_ssh_like_service_name_does_not_pass_service_filter():
     assert parse_journal_record(record(SYSLOG_IDENTIFIER="not-sshd-helper", _SYSTEMD_UNIT="helper.service")) is None
 
 
+def test_journal_byte_array_message_is_normalized_and_malformed_fields_are_ignored():
+    message = "Failed password for alice from 192.0.2.8 port 22 ssh2"
+    event = parse_journal_record(record(MESSAGE=list(message.encode("utf-8"))))
+    assert event is not None and event.message == message
+    assert parse_journal_record(record(__REALTIME_TIMESTAMP=[])) is None
+    assert parse_journal_record(record(MESSAGE={"unexpected": "object"})) is None
+
+
 def test_journalctl_adapter_uses_safe_argument_list_and_mock_output():
     assert journalctl_command("cursor one")[-1] == "--after-cursor=cursor one"
     class Process:

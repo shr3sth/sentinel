@@ -20,16 +20,19 @@ SENTINEL is an analysis tool. It does not block connections, modify system authe
 
 ```mermaid
 flowchart LR
-    F[Auth log file] --> IF[Incremental file adapter]
-    J[journalctl JSON] --> JA[Journal adapter]
-    IF --> N[Normalized AuthEvent]
-    JA --> N
-    N --> DB[(SQLite events and checkpoints)]
-    DB --> D[Timestamp-windowed detections]
-    D --> A[(Alerts and evidence links)]
+    F[Auth log file] --> IF[Incremental file adapter<br/>offset, rotation, partial lines]
+    J[systemd journalctl JSON] --> JA[Journal adapter<br/>cursor and field validation]
+    IF --> P[Parser and normalization]
+    JA --> P
+    P --> E[Normalized AuthEvent]
+    E --> DB[(SQLite events and source checkpoints)]
+    DB --> D[Timestamp-windowed detection rules]
+    D --> A[(Alerts and linked evidence)]
+    DB --> CLI[SENTINEL CLI]
+    A --> CLI
     DB --> UI[Read-only Streamlit dashboard]
     A --> UI
-    A --> R[CSV and JSON reports]
+    A --> R[CSV and JSON report exports]
 ```
 
 ### Technology
@@ -147,6 +150,8 @@ Screenshots are not included yet. Portfolio placeholders: add the Overview page 
 - **One username from multiple IPs:** failures against one account come from the configured number of distinct IPs inside the target window. Shared infrastructure can also explain this signal.
 
 Alerts include a rule explanation, thresholds/windows, and linked evidence. Reprocessing updates relevant alerts without reopening resolved alerts. These heuristics can produce false positives due to NAT, shared accounts, clock skew, incomplete logs, or parser coverage.
+
+See the [detection rule reference](docs/detection-rules.md) for triggers, severity scaling, evidence, and limitations. Follow the [synthetic demo walkthrough](docs/demo-walkthrough.md) to inspect a repeatable end-to-end run.
 
 ## Testing
 

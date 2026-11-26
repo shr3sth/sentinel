@@ -37,3 +37,14 @@ def test_missing_ingest_file_has_cli_error_not_traceback(tmp_path, capsys):
     assert "could not read authentication log" in error
     assert "Traceback" not in error
     assert not (tmp_path / "state.db").exists()
+
+
+def test_export_rejects_non_integer_alert_ids_without_traceback(tmp_path, capsys):
+    config = tmp_path / "config.toml"
+    config.write_text(f'database = "{tmp_path / "state.db"}"\nreference_year = 2026\n')
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--config", str(config), "export", str(tmp_path / "report.json"), "--ids", "one"])
+    assert exit_info.value.code == 2
+    error = capsys.readouterr().err
+    assert "could not export report" in error
+    assert "Traceback" not in error

@@ -41,13 +41,22 @@ def _iso(dt: datetime) -> str:
 
 class Store:
     def __init__(self, database: str | Path):
-        self.database = str(database)
+        self.database = str(Path(database).expanduser()) if str(database) != ":memory:" else ":memory:"
         if self.database != ":memory:":
-            database_path = Path(self.database).expanduser()
+            database_path = Path(self.database)
             try:
-                descriptor = os.open(database_path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+                descriptor = os.open(database_path, os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
             except FileExistsError:
-                pass
+                # SQLite follows symlinks when opening a database. Reject them
+                # (and other special files) before handing the path to SQLite.
+                try:
+                    mode = database_path.lstat().st_mode
+                except FileNotFoundError:
+                    # Another process may have removed the file after the
+                    # exclusive-create check. Let SQLite report the race.
+                    mode = None
+                if mode is not None and not stat.S_ISREG(mode):
+                    raise ValueError("SQLite database path must be a regular file, not a symlink or special file")
             else:
                 os.close(descriptor)
                 if not stat.S_ISREG(database_path.lstat().st_mode):

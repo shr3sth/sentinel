@@ -17,6 +17,19 @@ def test_unknown_and_ambiguous_lines_are_ignored():
     assert parse_line("Nov 22 10:00:00 host sshd: Failed password for a from 1.2.3.4 port 22", reference_year=None) is None
 
 
+def test_malformed_incomplete_and_invalid_calendar_records_are_ignored():
+    assert parse_line("Jan 01 12:00:00 host sshd[1]: Failed password", reference_year=2026) is None
+    assert parse_line("Feb 30 12:00:00 host sshd[1]: Failed password for alice from 192.0.2.1 port 22", reference_year=2026) is None
+    assert parse_line("Jan 01 12:00:00 host sshd[1]: Failed password for alice from 192.0.2.1 port 22") is None
+
+
+def test_parser_preserves_crlf_content_without_line_terminator():
+    event = parse_line("Jan 02 03:04:05 host sshd[10]: Failed password for bob from 192.0.2.9 port 22 ssh2\r\n", reference_year=2026)
+    assert event is not None
+    assert event.raw_line.endswith("ssh2")
+    assert event.timestamp.isoformat() == "2026-01-02T03:04:05+00:00"
+
+
 def test_all_auth_fixture_entries_parse_with_expected_fields():
     fixture = Path(__file__).parent / "fixtures" / "auth.log"
     lines = fixture.read_text().splitlines()
