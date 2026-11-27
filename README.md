@@ -32,16 +32,41 @@ Authentication records are useful when they can be reviewed together: repeated a
 
 ## Quick start
 
-On Fedora, install Python and create an isolated environment:
+SENTINEL runs on compatible Linux distributions with Python 3.11 or newer. Install the prerequisites for your distribution, then create an isolated environment and run the synthetic demo:
 
 ```bash
-sudo dnf install python3 python3-pip
 python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -e '.[dashboard,test]'
 .venv/bin/sentinel demo
 ```
 
 The demo writes synthetic records, alerts, evidence, and reports under `.sentinel-demo/`. It prints the local dashboard command. For the full walkthrough and safe reset behavior, see [Demo walkthrough](docs/demo-walkthrough.md).
+
+### Distribution prerequisites
+
+These examples cover common distributions; confirm that your Python version is at least 3.11. Older distribution releases may require installing a newer Python version separately.
+
+**Ubuntu / Debian**
+
+```bash
+sudo apt update
+sudo apt install python3 python3-pip python3-venv git
+```
+
+**Fedora**
+
+```bash
+sudo dnf install python3 python3-pip git
+```
+
+**Arch Linux**
+
+```bash
+sudo pacman -S --needed python python-pip git
+```
+
+Other distributions should use their native package manager to install equivalent prerequisites, including Python 3.11+, pip, and venv support. These examples do not cover every Linux distribution.
 
 ## Dashboard
 
@@ -101,7 +126,7 @@ flowchart LR
 
 ## Installation and configuration
 
-The CLI-only installation needs Python 3.11+ and pip:
+For a CLI-only installation, Python 3.11+, pip, and venv support are required:
 
 ```bash
 python3 -m venv .venv
@@ -122,10 +147,18 @@ Relative `database` and `auth_log_path` values in a config file are resolved rel
 | --- | --- | --- |
 | `database` | `sentinel.sqlite3` | Local event and alert database |
 | `reference_year` | Current year | Year for yearless RFC 3164 timestamps, or `null` to skip them |
-| `auth_log_path` | `/var/log/secure` | Default file source on Fedora |
+| `auth_log_path` | `/var/log/secure` | Default file source; commonly used on Fedora/RHEL-based systems |
 | `monitoring_source` | `file` | Default source: `file` or `journal` |
 | `monitor_poll_seconds` | `2` | File polling interval |
 | `[detection]` thresholds/windows | See `config.example.toml` | Correlation boundaries |
+
+Authentication log locations vary by distribution. Fedora/RHEL-based systems commonly use `/var/log/secure`; Debian/Ubuntu systems commonly use `/var/log/auth.log`. Other distributions may use a different path or rely primarily on the systemd journal. Set `auth_log_path` in your own `config.toml` to an accessible supported authentication log file when it differs from the default. For example:
+
+```toml
+auth_log_path = "/var/log/auth.log"
+```
+
+The existing default remains `/var/log/secure`. File-based ingestion is an alternative when you have an accessible supported authentication log file. Journal collection invokes `journalctl`, so it requires a systemd-based environment and suitable journal access; it is not available on every distribution or init system.
 
 Example threshold overrides:
 
@@ -146,7 +179,7 @@ target_window_seconds = 600
 Put `--config` before the subcommand. Only ingest files you are authorized to review.
 
 ```bash
-# One-time incremental analysis of a Fedora auth log
+# One-time incremental analysis of a Fedora/RHEL-style auth log
 .venv/bin/sentinel --config config.toml ingest /var/log/secure
 
 # Debian or Ubuntu auth log
@@ -155,7 +188,7 @@ Put `--config` before the subcommand. Only ingest files you are authorized to re
 # Continuous foreground file monitoring; Ctrl+C stops it
 .venv/bin/sentinel --config config.toml monitor
 
-# Read-only systemd journal monitoring
+# Read-only systemd journal monitoring (requires systemd and journal access)
 .venv/bin/sentinel --config config.toml monitor --source journal
 
 # Export alert IDs and linked evidence
@@ -163,7 +196,7 @@ Put `--config` before the subcommand. Only ingest files you are authorized to re
 .venv/bin/sentinel --config config.toml export incident.csv --ids 1,2 --format csv
 ```
 
-Repeated file ingestion processes only new complete lines. The file and journal adapters persist source checkpoints so they can resume after a restart. Journal access depends on the host's configured permissions; root is not inherently required.
+Repeated file ingestion processes only new complete lines. The file and journal adapters persist source checkpoints so they can resume after a restart. Journal access depends on the host's configured permissions; root is not inherently required. Journal monitoring requires `journalctl` in a systemd-based environment.
 
 ## Testing and CI
 
